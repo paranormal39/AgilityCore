@@ -5,7 +5,7 @@ dotenv.config();
 
 const envSchema = z.object({
   PORT: z.string().default('3000').transform(Number),
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  NODE_ENV: z.enum(['development', 'production', 'test', 'container']).default('development'),
   ADMIN_API_KEY: z.string().min(1, 'ADMIN_API_KEY is required'),
   SIMULATION_MODE: z.string().default('true').transform((v) => v !== 'false'),
   USE_REAL_TRADING: z.string().default('false').transform((v) => v === 'true'),
