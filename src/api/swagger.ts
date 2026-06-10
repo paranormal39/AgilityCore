@@ -78,6 +78,82 @@ export const openApiSpec = {
           active: { type: 'boolean' },
         },
       },
+      Dao: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'dao-a1b2c3d4' },
+          name: { type: 'string', example: 'XAO DAO' },
+          description: { type: 'string', example: 'Community-governed ecosystem fund' },
+          chain: { type: 'string', example: 'xrpl' },
+          followers: { type: 'integer', example: 150 },
+          proposalCount: { type: 'integer', example: 5 },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      Proposal: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'proposal-123' },
+          daoId: { type: 'string', example: 'xao-dao' },
+          daoName: { type: 'string', example: 'XAO DAO' },
+          chain: { type: 'string', example: 'xrpl' },
+          title: { type: 'string', example: 'Fund Ecosystem Grant Program' },
+          summary: { type: 'string', example: 'Allocate treasury funds to ecosystem growth.' },
+          description: { type: 'string' },
+          status: { type: 'string', enum: ['active', 'closed', 'passed', 'rejected'], example: 'active' },
+          yesVotes: { type: 'integer', example: 120 },
+          noVotes: { type: 'integer', example: 12 },
+          abstainVotes: { type: 'integer', example: 8 },
+          commentCount: { type: 'integer', example: 3 },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      Comment: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'comment-a1b2c3d4' },
+          proposalId: { type: 'string' },
+          walletAddress: { type: 'string' },
+          comment: { type: 'string' },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      VoteResult: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          txHash: { type: 'string', example: 'sim_tx_1717900000_abc123' },
+          chain: { type: 'string', example: 'xrpl' },
+        },
+      },
+      NftListing: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'listing-a1b2c3d4' },
+          collectionId: { type: 'string' },
+          tokenId: { type: 'string' },
+          price: { type: 'number', example: 100 },
+          currency: { type: 'string', example: 'XRP' },
+          seller: { type: 'string' },
+          buyer: { type: 'string', nullable: true },
+          status: { type: 'string', enum: ['active', 'sold', 'cancelled'] },
+          chain: { type: 'string', example: 'xrpl' },
+          metadata: { type: 'object', nullable: true },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      NftOffer: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'offer-a1b2c3d4' },
+          nftId: { type: 'string' },
+          buyer: { type: 'string' },
+          seller: { type: 'string' },
+          offer: { type: 'number', example: 500 },
+          status: { type: 'string', enum: ['pending', 'accepted', 'rejected'] },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
     },
   },
   security: [{ bearerAuth: [] }],
@@ -365,12 +441,276 @@ export const openApiSpec = {
         responses: { '200': { description: 'Action result' } },
       },
     },
-    '/api/v1/votechain/proposal/create': {
-      post: { summary: 'Create VoteChain proposal [contract]', tags: ['VoteChain'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Placeholder — implementation pending' } }, requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string' }, description: { type: 'string' } } } } } } },
+    // ── VoteChain Feed ─────────────────────────────────────────────────────────
+    '/api/v1/votechain/feed': {
+      get: {
+        summary: 'Unified governance feed',
+        tags: ['VoteChain'],
+        security: [],
+        responses: {
+          '200': { description: 'Array of proposals', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Proposal' } } } } },
+        },
+      },
     },
-    '/api/v1/marketplace/nft/mint': {
-      post: { summary: 'Mint NFT [contract]', tags: ['NFT Marketplace'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Placeholder' } }, requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { name: { type: 'string' } } } } } } },
+    '/api/v1/votechain/feed/explore': {
+      get: {
+        summary: 'Explore all proposals from all DAOs',
+        tags: ['VoteChain'],
+        security: [],
+        responses: { '200': { description: 'Array of proposals' } },
+      },
     },
+    '/api/v1/votechain/feed/trending': {
+      get: {
+        summary: 'Trending proposals sorted by engagement',
+        tags: ['VoteChain'],
+        security: [],
+        responses: { '200': { description: 'Array of proposals sorted by engagement' } },
+      },
+    },
+    '/api/v1/votechain/feed/following': {
+      get: {
+        summary: 'Feed from followed DAOs',
+        tags: ['VoteChain'],
+        security: [],
+        parameters: [{ name: 'walletAddress', in: 'query', required: true, schema: { type: 'string' }, description: 'Wallet address to look up followed DAOs' }],
+        responses: {
+          '200': { description: 'Array of proposals from followed DAOs' },
+          '400': { description: 'walletAddress query parameter required' },
+        },
+      },
+    },
+    // ── VoteChain DAO Discovery ────────────────────────────────────────────────
+    '/api/v1/votechain/daos': {
+      get: {
+        summary: 'List all known DAOs',
+        tags: ['VoteChain'],
+        security: [],
+        responses: { '200': { description: 'Array of DAOs', content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Dao' } } } } } },
+      },
+      post: {
+        summary: 'Create a DAO (admin only)',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name'], properties: { name: { type: 'string', example: 'XAO DAO' }, description: { type: 'string', example: 'Community-governed ecosystem fund' }, chain: { type: 'string', example: 'xrpl' } } } } } },
+        responses: {
+          '200': { description: 'DAO created', content: { 'application/json': { schema: { $ref: '#/components/schemas/Dao' } } } },
+          '401': { description: 'Unauthorized' },
+          '403': { description: 'Admin API key required' },
+        },
+      },
+    },
+    '/api/v1/votechain/daos/{id}': {
+      get: {
+        summary: 'Get DAO profile',
+        tags: ['VoteChain'],
+        security: [],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'DAO details with follower + proposal counts', content: { 'application/json': { schema: { $ref: '#/components/schemas/Dao' } } } },
+          '404': { description: 'DAO not found' },
+        },
+      },
+    },
+    '/api/v1/votechain/daos/follow': {
+      post: {
+        summary: 'Follow a DAO',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['daoId', 'walletAddress'], properties: { daoId: { type: 'string', example: 'xao-dao' }, walletAddress: { type: 'string', example: 'rXYZ...' } } } } } },
+        responses: {
+          '200': { description: 'Follow confirmed' },
+          '401': { description: 'Unauthorized' },
+          '404': { description: 'DAO not found' },
+        },
+      },
+    },
+    '/api/v1/votechain/daos/unfollow': {
+      post: {
+        summary: 'Unfollow a DAO',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['daoId', 'walletAddress'], properties: { daoId: { type: 'string' }, walletAddress: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'Unfollow confirmed' },
+          '401': { description: 'Unauthorized' },
+        },
+      },
+    },
+    // ── VoteChain Proposals ────────────────────────────────────────────────────
+    '/api/v1/votechain/proposals': {
+      post: {
+        summary: 'Create a proposal (admin only)',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['daoId', 'title'], properties: { daoId: { type: 'string' }, title: { type: 'string', example: 'Fund Ecosystem Grant Program' }, summary: { type: 'string' }, description: { type: 'string' }, chain: { type: 'string', example: 'xrpl' }, status: { type: 'string', example: 'active' } } } } } },
+        responses: {
+          '200': { description: 'Proposal created', content: { 'application/json': { schema: { $ref: '#/components/schemas/Proposal' } } } },
+          '401': { description: 'Unauthorized' },
+          '403': { description: 'Admin API key required' },
+          '404': { description: 'DAO not found' },
+        },
+      },
+    },
+    '/api/v1/votechain/proposals/{id}': {
+      get: {
+        summary: 'Get proposal details with discussion',
+        tags: ['VoteChain'],
+        security: [],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'Proposal with comments and vote tallies' },
+          '404': { description: 'Proposal not found' },
+        },
+      },
+    },
+    '/api/v1/votechain/proposals/comment': {
+      post: {
+        summary: 'Comment on a proposal',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['proposalId', 'walletAddress', 'comment'], properties: { proposalId: { type: 'string' }, walletAddress: { type: 'string' }, comment: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'Comment added', content: { 'application/json': { schema: { $ref: '#/components/schemas/Comment' } } } },
+          '401': { description: 'Unauthorized' },
+          '404': { description: 'Proposal not found' },
+        },
+      },
+    },
+    // ── VoteChain Voting ───────────────────────────────────────────────────────
+    '/api/v1/votechain/vote/yes': {
+      post: {
+        summary: 'Vote YES on a proposal',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['proposalId', 'walletAddress'], properties: { proposalId: { type: 'string' }, walletAddress: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'Vote recorded', content: { 'application/json': { schema: { $ref: '#/components/schemas/VoteResult' } } } },
+          '401': { description: 'Unauthorized' },
+          '404': { description: 'Proposal not found' },
+          '409': { description: 'Already voted on this proposal' },
+        },
+      },
+    },
+    '/api/v1/votechain/vote/no': {
+      post: {
+        summary: 'Vote NO on a proposal',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['proposalId', 'walletAddress'], properties: { proposalId: { type: 'string' }, walletAddress: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'Vote recorded', content: { 'application/json': { schema: { $ref: '#/components/schemas/VoteResult' } } } },
+          '401': { description: 'Unauthorized' },
+          '404': { description: 'Proposal not found' },
+          '409': { description: 'Already voted on this proposal' },
+        },
+      },
+    },
+    '/api/v1/votechain/vote/abstain': {
+      post: {
+        summary: 'Vote ABSTAIN on a proposal',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['proposalId', 'walletAddress'], properties: { proposalId: { type: 'string' }, walletAddress: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'Vote recorded', content: { 'application/json': { schema: { $ref: '#/components/schemas/VoteResult' } } } },
+          '401': { description: 'Unauthorized' },
+          '404': { description: 'Proposal not found' },
+          '409': { description: 'Already voted on this proposal' },
+        },
+      },
+    },
+    '/api/v1/votechain/vote/private': {
+      post: {
+        summary: 'Cast a private vote via Midnight proof server',
+        tags: ['VoteChain'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['proposalId', 'walletAddress', 'midnightWallet'], properties: { proposalId: { type: 'string' }, walletAddress: { type: 'string' }, midnightWallet: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'Private vote recorded with proof' },
+          '401': { description: 'Unauthorized' },
+          '404': { description: 'Proposal not found' },
+          '409': { description: 'Already voted on this proposal' },
+        },
+      },
+    },
+    // ── Laylaa NFT Marketplace ─────────────────────────────────────────────────
+    '/api/v1/marketplace/nft/list': {
+      post: {
+        summary: 'List an NFT for sale',
+        tags: ['NFT Marketplace'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['collectionId', 'tokenId', 'price'], properties: { collectionId: { type: 'string' }, tokenId: { type: 'string' }, price: { type: 'number', example: 100 }, currency: { type: 'string', example: 'XRP' } } } } } },
+        responses: {
+          '200': { description: 'Listing created', content: { 'application/json': { schema: { $ref: '#/components/schemas/NftListing' } } } },
+          '401': { description: 'Unauthorized' },
+        },
+      },
+    },
+    '/api/v1/marketplace/nft/buy': {
+      post: {
+        summary: 'Purchase a listed NFT',
+        tags: ['NFT Marketplace'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['listingId', 'buyer'], properties: { listingId: { type: 'string' }, buyer: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'Purchase successful' },
+          '401': { description: 'Unauthorized' },
+          '404': { description: 'Listing not found or already sold' },
+        },
+      },
+    },
+    '/api/v1/marketplace/nft/{id}': {
+      get: {
+        summary: 'Get NFT listing details',
+        tags: ['NFT Marketplace'],
+        security: [],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'NFT details', content: { 'application/json': { schema: { $ref: '#/components/schemas/NftListing' } } } },
+          '404': { description: 'NFT not found' },
+        },
+      },
+    },
+    '/api/v1/marketplace/nft/private-offer': {
+      post: {
+        summary: 'Make a private offer on an NFT',
+        tags: ['NFT Marketplace'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['nftId', 'buyer', 'seller', 'offer'], properties: { nftId: { type: 'string' }, buyer: { type: 'string' }, seller: { type: 'string' }, offer: { type: 'number', example: 500 } } } } } },
+        responses: {
+          '200': { description: 'Offer created', content: { 'application/json': { schema: { $ref: '#/components/schemas/NftOffer' } } } },
+          '401': { description: 'Unauthorized' },
+        },
+      },
+    },
+    '/api/v1/marketplace/nft/offers': {
+      get: {
+        summary: 'Get private offers (seller only)',
+        tags: ['NFT Marketplace'],
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'seller', in: 'query', required: true, schema: { type: 'string' }, description: 'Seller wallet address' }],
+        responses: {
+          '200': { description: 'Array of offers for this seller' },
+          '400': { description: 'seller query parameter required' },
+          '401': { description: 'Unauthorized' },
+        },
+      },
+    },
+    '/api/v1/marketplace/nft/offer/accept': {
+      post: {
+        summary: 'Accept a private offer',
+        tags: ['NFT Marketplace'],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['offerId', 'seller'], properties: { offerId: { type: 'string' }, seller: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'Offer accepted' },
+          '401': { description: 'Unauthorized' },
+          '404': { description: 'Offer not found, not yours, or already processed' },
+        },
+      },
+    },
+    // ── Other app namespaces (contracts) ────────────────────────────────────────
     '/api/v1/agility/proof/create': {
       post: { summary: 'Create ZK proof [contract]', tags: ['Agility'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Placeholder' } }, requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { type: { type: 'string' }, inputs: { type: 'object' } } } } } } },
     },

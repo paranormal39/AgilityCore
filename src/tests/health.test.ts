@@ -2,11 +2,11 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import app from '../app';
 import { registry } from '../registry/registry.service';
+import { env } from '../config/env';
+
+const ADMIN_KEY = env.ADMIN_API_KEY;
 
 beforeAll(() => {
-  process.env.ADMIN_API_KEY = 'test_admin_key_12345678';
-  process.env.SIMULATION_MODE = 'true';
-  process.env.DATABASE_URL = ':memory:';
   registry.init();
 });
 
@@ -47,7 +47,7 @@ describe('POST /dao/cast-vote', () => {
   it('accepts with admin key in simulation mode', async () => {
     const res = await request(app)
       .post('/dao/cast-vote')
-      .set('Authorization', 'Bearer test_admin_key_12345678')
+      .set('Authorization', `Bearer ${ADMIN_KEY}`)
       .send({ proposalId: '1', vote: 'yes' });
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -64,12 +64,13 @@ describe('POST /agents/register', () => {
   });
 
   it('registers agent with admin key', async () => {
+    const uniqueName = `test-bot-${Date.now()}`;
     const res = await request(app)
       .post('/agents/register')
-      .set('Authorization', 'Bearer test_admin_key_12345678')
-      .send({ agentName: 'test-bot', description: 'Test agent', capabilities: ['dao', 'voting'] });
+      .set('Authorization', `Bearer ${ADMIN_KEY}`)
+      .send({ agentName: uniqueName, description: 'Test agent', capabilities: ['dao', 'voting'] });
     expect(res.status).toBe(200);
-    expect(res.body.data.agentName).toBe('test-bot');
+    expect(res.body.data.agentName).toBe(uniqueName);
     expect(res.body.data.apiKey).toBeDefined();
   });
 });
